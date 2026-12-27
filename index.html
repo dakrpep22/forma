@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forma — конвертер файлов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#18203c;background:#f6f7fb;font:16px 'Segoe UI',sans-serif;--blue:#404ceb}
+header,nav,footer,.row,.item{display:flex;align-items:center;gap:12px}header,footer,.row{justify-content:space-between}
+header{height:80px;max-width:1130px;margin:auto;padding:0 24px}b{font-size:27px;letter-spacing:-1.3px;display:flex;align-items:center;gap:10px}
+a{text-decoration:none;color:inherit;font-weight:600}header a{font-size:14px;background:white;border:1px solid #dde0ef;padding:10px 16px;border-radius:12px}
+main{width:min(740px,94%);margin:5vh auto;text-align:center}h1{font-size:clamp(34px,6vw,58px);letter-spacing:-.055em;line-height:1.04;margin:0}
+p,footer,small{color:#626b84}p{margin:16px 0 32px;font-size:17px}
+section{background:white;border:1px solid #e4e6f3;border-radius:26px;padding:22px;box-shadow:0 14px 45px #2631710c}
+button,select,.save{font:600 15px 'Segoe UI',sans-serif;border:none;border-radius:12px;padding:13px 20px;cursor:pointer;background:#eff1f9;color:#515b78}
+nav{background:#eff1f9;border-radius:15px;padding:5px;gap:0}nav button{flex:1;padding:12px 3px}nav button.active{background:white;color:var(--blue);box-shadow:0 2px 6px #27387516}
+#zone{background:radial-gradient(#dce0fb .9px,transparent 1px) 0 0/16px 16px,#f6f7ff;border:2px dashed #bbc2fa;border-radius:17px;margin:20px 0;padding:27px 5px;cursor:pointer}
+#zone.over{background:#e5e9ff;border-color:var(--blue)}h2{font-size:21px;margin:7px 0;letter-spacing:-.5px}
+#choose,.save,#go{background:var(--blue);color:white;display:inline-block}#choose{margin-top:19px;padding:13px 24px}button:hover,a:hover{filter:brightness(.93)}button:disabled{opacity:.55;cursor:default}
+footer{padding:18px 6px;font-size:13px;flex-wrap:wrap}select{margin-left:8px;color:#222d54}label{font-size:14px;font-weight:600}
+.item{border-bottom:1px solid #eee;padding:10px 0;font-size:14px;text-align:left}.item span{flex:1;overflow-wrap:anywhere}.item button{padding:6px 12px}
+#list:not(:empty){margin-bottom:20px}#msg:not(:empty){padding:15px 4px 0;color:#b63342}#msg.ok{color:#10785c}#msg a{margin:8px}
+[hidden]{display:none!important}@media(max-width:550px){section{padding:12px}main{margin:4vh auto}.row{flex-direction:column}#go{width:100%}footer{justify-content:center}nav button{font-size:14px}small{font-size:12px}}
+</style>
+<header><b><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#404ceb"/><path d="M9 10H28L24 16H9ZM9 19H22L18 25H9Z" fill="white"/></svg>Forma</b><a href="/docs" target="_blank">Документация API ↗</a></header>
+<main><h1>Конвертер файлов</h1><p>Меняйте формат изображений и документов или объединяйте PDF.</p>
+<section><nav><button id="convert" class="active">⇄　Конвертация</button><button id="merge">⊞　Объединить PDF</button></nav>
+<input id="pick" type="file" multiple hidden>
+<div id="zone">
+<svg width="162" height="106" viewBox="0 0 162 106" aria-hidden="true">
+<g transform="rotate(-16 55 60)"><rect x="22" y="20" width="64" height="76" rx="10" fill="#ff875a"/><circle cx="41" cy="39" r="8" fill="#fff3cd"/><path d="M28 80L45 58 54 68 67 48 80 80Z" fill="#ffdfc8"/></g>
+<g transform="rotate(15 108 60)"><rect x="77" y="18" width="63" height="77" rx="10" fill="#929cff"/><path d="M89 39h38M89 51h34M89 63h24" stroke="white" stroke-width="5" stroke-linecap="round"/></g>
+<path d="M60 8H94L114 28V87Q114 98 103 98H60Q49 98 49 87V19Q49 8 60 8" fill="#404ceb"/><path d="M94 8V23Q94 28 99 28H114" fill="#c6ccff"/><path d="M82 75V41M68 55L82 41 96 55" stroke="white" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h2 id="hint">Перетащите файлы сюда</h2><small id="types"></small><br><button id="choose">＋　Выбрать файлы</button></div>
+<div id="list"></div>
+<div class="row"><label id="label">На выходе <select id="target"></select></label><button id="go">Конвертировать →</button></div>
+<div id="msg" role="status"></div></section>
+<footer><span>До 10 файлов · 25 МБ всего</span><span id="ttl"></span></footer></main>
+<script>
+const $=id=>document.getElementById(id)
+let files=[],merge=false,busy=false
+const ext=f=>f.name.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')
+const images=['png','jpeg','webp']
+function render(){
+ $('msg').replaceChildren()
+ $('list').replaceChildren()
+ $('convert').classList.toggle('active',!merge)
+ $('merge').classList.toggle('active',merge)
+ $('types').textContent=merge?'От 2 до 10 PDF · порядок можно менять':'DOCX → PDF　 ·　 PNG, JPEG, WebP'
+ $('pick').accept=merge?'.pdf':'.docx,.png,.jpg,.jpeg,.webp'
+ $('label').hidden=merge
+ $('go').textContent=merge?'Объединить PDF →':files.length>1?'Создать ZIP →':'Конвертировать →'
+ const old=$('target').value
+ const allowed=[...images,'pdf'].filter(t=>files.every(f=>t==='pdf'?ext(f)==='docx':images.includes(ext(f))&&ext(f)!==t))
+ $('target').replaceChildren(...allowed.map(t=>new Option(t.toUpperCase(),t)))
+ if(allowed.includes(old))$('target').value=old
+ files.forEach((f,i)=>{
+   const row=document.createElement('div'),name=document.createElement('span')
+   row.className='item'
+   name.textContent=(i+1)+'. '+f.name+' · '+Math.ceil(f.size/1024)+' КБ'
+   row.append(name)
+   function action(icon,title,fn){
+     const b=document.createElement('button')
+     b.textContent=icon;b.title=title;b.onclick=()=>{if(!busy){fn();render()}}
+     row.append(b)
+   }
+   if(i)action('↑','Поднять выше',()=>{[files[i-1],files[i]]=[f,files[i-1]]})
+   action('×','Убрать',()=>files.splice(i,1))
+   $('list').append(row)
+ })
+ $('go').disabled=!files.length||(merge?files.length<2:!allowed.length)
+ if(files.length&&!merge&&!allowed.length)error('Нет общего выходного формата. Выберите DOCX отдельно или изображения одного-двух форматов.')
+ if(merge&&files.length===1)error('Добавьте ещё один PDF.')
+}
+function error(s){$('msg').className='';$('msg').textContent=s}
+function add(items){
+ if(busy)return
+ const next=files.concat([...items])
+ if(next.length>10||next.reduce((n,f)=>n+f.size,0)>25*1024**2)return error('Превышен лимит в 10 файлов или 25 МБ.')
+ if(next.some(f=>!(merge?['pdf']:[...images,'docx']).includes(ext(f))))return error('Неподдерживаемый файл. '+$('types').textContent)
+ files=next;render()
+}
+for(const id of ['convert','merge'])$(id).onclick=()=>{if(!busy&&merge!==(id==='merge')){merge=!merge;files=[];render()}}
+$('zone').onclick=()=>{if(!busy)$('pick').click()}
+$('pick').onchange=e=>{add(e.target.files);e.target.value=''}
+$('zone').ondragover=e=>{e.preventDefault();$('zone').classList.add('over')}
+$('zone').ondragleave=()=>$('zone').classList.remove('over')
+$('zone').ondrop=e=>{e.preventDefault();$('zone').classList.remove('over');add(e.dataTransfer.files)}
+$('target').onchange=()=>$('msg').replaceChildren()
+$('go').onclick=async()=>{
+ const data=new FormData(),many=files.length>1
+ files.forEach(f=>data.append(many?'files':'file',f))
+ if(!merge)data.append('format',$('target').value)
+ busy=true
+ document.querySelectorAll('button,select').forEach(b=>b.disabled=true)
+ $('msg').className='ok';$('msg').textContent='Обработка…'
+ try{
+   const r=await fetch('/api/'+(merge?'merge':many?'batch':'convert'),{method:'POST',body:data})
+   const j=await r.json()
+   if(!r.ok)return error(j.detail)
+   const a=document.createElement('a')
+   a.href=j.download_url;a.className='save';a.textContent='Скачать '+j.filename+' ↓'
+   $('msg').replaceChildren('Готово! ',a)
+ }catch{error('Не удалось получить ответ сервера. Проверьте подключение.')}
+ finally{busy=false;document.querySelectorAll('button,select').forEach(b=>b.disabled=false)}
+}
+render()
+fetch('/api/health').then(r=>r.json()).then(j=>$('ttl').textContent='Срок действия ссылки — '+(j.ttl%60?j.ttl+' с':j.ttl/60+' мин'))
+</script></html>
